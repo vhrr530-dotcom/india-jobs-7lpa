@@ -1,3 +1,4 @@
+import os
 python-jobspy
 supabase
 requests
