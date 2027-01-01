@@ -802,7 +802,7 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
         const { data, error } = await supabaseClient
           .from("jobs")
           .select("*")
-          .order("posted_at", { ascending: false })
+          .order("date_posted", { ascending: false })
           .limit(100);
 
         if (error) throw error;
