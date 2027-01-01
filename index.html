@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>7+ LPA India Job Pulse — Live Aggregator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            crimson: {
+              bg: '#140507',
+              card: '#22090d',
+              cardHover: '#2b0c11',
+              border: '#3a1016',
+              borderBright: '#5c1a24',
+            },
+            pulse: {
+              orange: '#f97316',
+              amber: '#fb923c',
+              gold: '#fbbf24',
+              text: '#fef2f2',
+              muted: '#fda4af',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #140507;
+      color: #fef2f2;
+      font-family: 'Inter', sans-serif;
+      background-image:
+        radial-gradient(circle at 12% 0%, rgba(249, 115, 22, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 88% 8%, rgba(153, 27, 27, 0.22) 0%, transparent 45%);
+      background-attachment: fixed;
+    }
+
+    /* Smooth Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #140507; }
+    ::-webkit-scrollbar-thumb { background: #3a1016; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #f97316; }
+
+    /* Toast Slide-In Animation */
+    @keyframes slideInToast {
+      0% { transform: translateX(120%); opacity: 0; }
+      100% { transform: translateX(0); opacity: 1; }
+    }
+    @keyframes fadeOutToast {
+      0% { transform: translateX(0); opacity: 1; }
+      100% { transform: translateX(120%); opacity: 0; }
+    }
+    .toast-enter { animation: slideInToast 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .toast-exit { animation: fadeOutToast 0.3s ease-in forwards; }
+
+    /* Card Entrance Animation for Live Jobs */
+    @keyframes newJobHighlight {
+      0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.65); transform: translateY(-6px); opacity: 0.4; }
+      50% { box-shadow: 0 0 24px 2px rgba(249, 115, 22, 0.35); }
+      100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); transform: translateY(0); opacity: 1; }
+    }
+    .job-new { animation: newJobHighlight 1.2s ease-out forwards; }
+
+    /* Subtle pulse dot */
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .pulse-dot { animation: pulseDot 1.8s infinite ease-in-out; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-orange-500/30 selection:text-orange-100">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-40 border-b border-crimson-border bg-[#140507]/85 backdrop-blur-md">
+    <div class="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+
+        <!-- Brand & Live Status -->
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <div class="flex items-center gap-3">
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-red-700 shadow-lg shadow-orange-950/60 ring-1 ring-orange-400/30">
+              <svg class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-xl font-extrabold tracking-tight text-[#fef2f2] sm:text-2xl">
+                7+ LPA <span class="text-orange-500">India Job Pulse</span>
+              </h1>
+              <p class="text-xs text-rose-200/70">Naukri • LinkedIn • Indeed India — Auto-Updated Live Feed</p>
+            </div>
+          </div>
+
+          <!-- Connection Status Badge -->
+          <div id="connection-badge" class="inline-flex w-fit items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-medium text-amber-300">
+            <span class="pulse-dot h-2 w-2 rounded-full bg-amber-400"></span>
+            <span id="connection-text">Realtime Ready — Demo Preview Mode</span>
+          </div>
+        </div>
+
+        <!-- Header Action Controls -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Opt-in Push Alerts Toggle -->
+          <button id="push-toggle-btn" type="button"
+            class="inline-flex items-center gap-2 rounded-xl border border-crimson-borderBright bg-crimson-card px-3.5 py-2 text-xs font-semibold text-rose-100 transition hover:border-orange-500/60 hover:bg-crimson-cardHover active:scale-[0.98]">
+            <svg id="push-icon" class="h-4 w-4 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <span id="push-btn-text">Enable Push Alerts</span>
+          </button>
+
+          <!-- Simulate Live Job Button -->
+          <button id="simulate-job-btn" type="button"
+            class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-orange-950/60 transition hover:from-orange-500 hover:to-amber-500 active:scale-[0.98]">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Simulate Live Job</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+
+    <!-- Status Tabs (All / Saved / Applied) -->
+    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="inline-flex w-full rounded-2xl border border-crimson-border bg-crimson-card p-1 sm:w-auto" role="tablist">
+        <button data-tab="all" class="status-tab flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition bg-orange-600 text-white shadow">
+          All Jobs
+          <span id="count-all" class="rounded-full bg-black/25 px-2 py-0.5 text-[11px]">0</span>
+        </button>
+        <button data-tab="saved" class="status-tab flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-rose-200/80 transition hover:text-white">
+          Saved
+          <span id="count-saved" class="rounded-full bg-crimson-border px-2 py-0.5 text-[11px]">0</span>
+        </button>
+        <button data-tab="applied" class="status-tab flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-rose-200/80 transition hover:text-white">
+          Applied
+          <span id="count-applied" class="rounded-full bg-crimson-border px-2 py-0.5 text-[11px]">0</span>
+        </button>
+      </div>
+
+      <!-- Result summary & reset -->
+      <div class="flex items-center justify-between gap-3 sm:justify-end">
+        <p id="results-summary" class="text-xs text-rose-200/75">Showing 0 jobs</p>
+        <button id="reset-filters-btn" type="button" class="text-xs font-semibold text-orange-400 hover:text-amber-300 transition">
+          Reset Filters
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <section aria-label="Job filters" class="mb-6 rounded-2xl border border-crimson-border bg-crimson-card/90 p-4 shadow-xl shadow-black/30">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+
+        <!-- Keyword Search -->
+        <div class="sm:col-span-2 lg:col-span-1">
+          <label for="filter-keyword" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-rose-300/70">Role / Keyword</label>
+          <div class="relative">
+            <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-orange-400/80" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+            </svg>
+            <input id="filter-keyword" type="text" placeholder="Analyst, Trainee, Swiggy..."
+              class="w-full rounded-xl border border-crimson-borderBright bg-[#140507] py-2 pl-9 pr-3 text-xs text-white placeholder-rose-300/40 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20" />
+          </div>
+        </div>
+
+        <!-- Location Dropdown -->
+        <div>
+          <label for="filter-location" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-rose-300/70">Location</label>
+          <select id="filter-location"
+            class="w-full rounded-xl border border-crimson-borderBright bg-[#140507] px-3 py-2 text-xs text-white outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20">
+            <option value="all">All Locations</option>
+            <option value="Bengaluru">Bengaluru</option>
+            <option value="Mumbai">Mumbai</option>
+            <option value="Hyderabad">Hyderabad</option>
+            <option value="Gurugram">Gurugram</option>
+            <option value="Chennai">Chennai</option>
+            <option value="Remote">Remote</option>
+          </select>
+        </div>
+
+        <!-- Source Dropdown -->
+        <div>
+          <label for="filter-source" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-rose-300/70">Source</label>
+          <select id="filter-source"
+            class="w-full rounded-xl border border-crimson-borderBright bg-[#140507] px-3 py-2 text-xs text-white outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20">
+            <option value="all">All Sources</option>
+            <option value="Naukri">Naukri</option>
+            <option value="LinkedIn">LinkedIn</option>
+            <option value="Indeed">Indeed</option>
+          </select>
+        </div>
+
+        <!-- Experience Level Dropdown -->
+        <div>
+          <label for="filter-exp" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-rose-300/70">Experience</label>
+          <select id="filter-exp"
+            class="w-full rounded-xl border border-crimson-borderBright bg-[#140507] px-3 py-2 text-xs text-white outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20">
+            <option value="all">All Levels</option>
+            <option value="Fresher">Fresher</option>
+            <option value="0–2 Yrs">0–2 Yrs</option>
+            <option value="2–5 Yrs">2–5 Yrs</option>
+            <option value="5+ Yrs">5+ Yrs</option>
+            <option value="Not Specified">Not Specified</option>
+          </select>
+        </div>
+
+        <!-- Salary Status Dropdown -->
+        <div>
+          <label for="filter-salary" class="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-rose-300/70">Salary Status</label>
+          <select id="filter-salary"
+            class="w-full rounded-xl border border-crimson-borderBright bg-[#140507] px-3 py-2 text-xs text-white outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20">
+            <option value="all">All Salary Types</option>
+            <option value="verified">Verified 7+ LPA</option>
+            <option value="estimated">Estimated 7+ LPA</option>
+          </select>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Job Cards Grid -->
+    <section id="jobs-grid" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-live="polite">
+      <!-- Rendered dynamically by JS -->
+    </section>
+
+    <!-- Empty State -->
+    <div id="empty-state" class="hidden rounded-2xl border border-dashed border-crimson-borderBright bg-crimson-card/60 px-6 py-16 text-center">
+      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-orange-500/15 text-orange-400">
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <h3 class="text-base font-bold text-white">No matching 7+ LPA roles</h3>
+      <p class="mt-1 text-xs text-rose-200/70">Try clearing a filter or switching back to the "All Jobs" tab.</p>
+    </div>
+
+  </main>
+
+  <!-- Toast Container (Bottom-Right) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2.5 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // =========================================================================
+    // 1. SUPABASE CONFIGURATION
+    // Replace these placeholders with your real Supabase Project URL & Anon Key.
+    // While placeholders are present, the app gracefully runs in Demo Preview Mode.
+    // =========================================================================
+    const SUPABASE_URL = "https://fgjlyudifstiygtyzesm.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZnamx5dWRpZnN0aXlndHl6ZXNtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3OTY2NjcsImV4cCI6MjExNDM3MjY2N30.PIxKBWf92-Ekz0bkO5QxATJfyWDW5C5a_CviuO9VqPU";
+
+    const isDemoMode =
+      !SUPABASE_URL ||
+      !SUPABASE_ANON_KEY ||
+      SUPABASE_URL === "https://fgjlyudifstiygtyzesm.supabase.co" ||
+      SUPABASE_ANON_KEY === "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZnamx5dWRpZnN0aXlndHl6ZXNtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg3OTY2NjcsImV4cCI6MjExNDM3MjY2N30.PIxKBWf92-Ekz0bkO5QxATJfyWDW5C5a_CviuO9VqPU";
+
+    // =========================================================================
+    // 2. SEED DEMO JOBS (6 Realistic 7+ LPA Roles Across India)
+    // =========================================================================
+    const SEED_JOBS = [
+      {
+        id: "seed-1",
+        title: "Business Analyst",
+        company: "Deloitte",
+        location: "Bengaluru",
+        source: "Naukri",
+        experience_level: "0–2 Yrs",
+        salary_status: "verified",
+        salary_display: "₹8.5–12 LPA",
+        salary_note: "Disclosed in Naukri listing",
+        posted_at: "2026-12-31T13:10:00Z",
+        job_url: "https://www.naukri.com/"
+      },
+      {
+        id: "seed-2",
+        title: "Management Trainee",
+        company: "Tata Consumer Products",
+        location: "Mumbai",
+        source: "LinkedIn",
+        experience_level: "Fresher",
+        salary_status: "estimated",
+        salary_display: "₹9–11.5 LPA",
+        salary_note: "AmbitionBox benchmark estimate",
+        posted_at: "2026-12-31T12:45:00Z",
+        job_url: "https://www.linkedin.com/jobs/"
+      },
+      {
+        id: "seed-3",
+        title: "Data Analyst",
+        company: "Swiggy",
+        location: "Hyderabad",
+        source: "Indeed",
+        experience_level: "2–5 Yrs",
+        salary_status: "verified",
+        salary_display: "₹12–18 LPA",
+        salary_note: "Disclosed in Indeed listing",
+        posted_at: "2026-12-31T12:15:00Z",
+        job_url: "https://in.indeed.com/"
+      },
+      {
+        id: "seed-4",
+        title: "Enterprise Sales Trainee",
+        company: "BenQ India",
+        location: "Gurugram",
+        source: "LinkedIn",
+        experience_level: "Fresher",
+        salary_status: "verified",
+        salary_display: "₹7–9 LPA",
+        salary_note: "Disclosed in LinkedIn post",
+        posted_at: "2026-12-31T11:30:00Z",
+        job_url: "https://www.linkedin.com/jobs/"
+      },
+      {
+        id: "seed-5",
+        title: "Product Analyst",
+        company: "Razorpay",
+        location: "Remote",
+        source: "Naukri",
+        experience_level: "0–2 Yrs",
+        salary_status: "estimated",
+        salary_display: "₹11–16 LPA",
+        salary_note: "Role + Exp fallback benchmark",
+        posted_at: "2026-12-31T10:50:00Z",
+        job_url: "https://www.naukri.com/"
+      },
+      {
+        id: "seed-6",
+        title: "Operations Research Analyst",
+        company: "Amazon",
+        location: "Chennai",
+        source: "Indeed",
+        experience_level: "2–5 Yrs",
+        salary_status: "estimated",
+        salary_display: "₹16–24 LPA",
+        salary_note: "AmbitionBox benchmark estimate",
+        posted_at: "2026-12-31T10:05:00Z",
+        job_url: "https://in.indeed.com/"
+      }
+    ];
+
+    // Pool of simulated live jobs for the "Simulate Live Job" button
+    const SIMULATED_POOL = [
+      {
+        title: "Financial Analyst",
+        company: "JP Morgan Chase",
+        location: "Mumbai",
+        source: "LinkedIn",
+        experience_level: "0–2 Yrs",
+        salary_status: "verified",
+        salary_display: "₹10–14 LPA",
+        salary_note: "Disclosed in LinkedIn listing",
+        job_url: "https://www.linkedin.com/jobs/"
+      },
+      {
+        title: "Business Development Associate",
+        company: "Zomato",
+        location: "Hyderabad",
+        source: "Naukri",
+        experience_level: "Fresher",
+        salary_status: "verified",
+        salary_display: "₹7.5–10 LPA",
+        salary_note: "Disclosed in Naukri listing",
+        job_url: "https://www.naukri.com/"
+      },
+      {
+        title: "Graduate Engineer Trainee",
+        company: "Bosch India",
+        location: "Bengaluru",
+        source: "Indeed",
+        experience_level: "Fresher",
+        salary_status: "estimated",
+        salary_display: "₹7–8.5 LPA",
+        salary_note: "Role + Exp fallback benchmark",
+        job_url: "https://in.indeed.com/"
+      },
+      {
+        title: "Senior Product Analyst",
+        company: "CRED",
+        location: "Remote",
+        source: "LinkedIn",
+        experience_level: "5+ Yrs",
+        salary_status: "estimated",
+        salary_display: "₹22–32 LPA",
+        salary_note: "AmbitionBox benchmark estimate",
+        job_url: "https://www.linkedin.com/jobs/"
+      }
+    ];
+    let simCounter = 0;
+
+    // =========================================================================
+    // 3. STATE & LOCALSTORAGE PERSISTENCE
+    // =========================================================================
+    const STORAGE_KEYS = {
+      saved: "jobpulse_saved_ids",
+      applied: "jobpulse_applied_ids",
+      pushEnabled: "jobpulse_push_enabled"
+    };
+
+    let jobs = [];
+    let activeTab = "all";
+    let savedIds = new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.saved) || "[]"));
+    let appliedIds = new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.applied) || "[]"));
+    let pushEnabled = localStorage.getItem(STORAGE_KEYS.pushEnabled) === "true";
+
+    function saveTrackerState() {
+      localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify([...savedIds]));
+      localStorage.setItem(STORAGE_KEYS.applied, JSON.stringify([...appliedIds]));
+    }
+
+    // =========================================================================
+    // 4. DOM REFERENCES
+    // =========================================================================
+    const gridEl = document.getElementById("jobs-grid");
+    const emptyStateEl = document.getElementById("empty-state");
+    const resultsSummaryEl = document.getElementById("results-summary");
+    const toastContainerEl = document.getElementById("toast-container");
+    const connectionBadgeEl = document.getElementById("connection-badge");
+    const connectionTextEl = document.getElementById("connection-text");
+
+    const filterKeyword = document.getElementById("filter-keyword");
+    const filterLocation = document.getElementById("filter-location");
+    const filterSource = document.getElementById("filter-source");
+    const filterExp = document.getElementById("filter-exp");
+    const filterSalary = document.getElementById("filter-salary");
+
+    const pushToggleBtn = document.getElementById("push-toggle-btn");
+    const pushBtnText = document.getElementById("push-btn-text");
+    const simulateJobBtn = document.getElementById("simulate-job-btn");
+    const resetFiltersBtn = document.getElementById("reset-filters-btn");
+
+    // =========================================================================
+    // 5. TOAST & WEB PUSH NOTIFICATIONS
+    // =========================================================================
+    function showToast(title, subtitle, accent = "orange") {
+      const toast = document.createElement("div");
+      toast.className = "toast-enter pointer-events-auto flex items-start gap-3 rounded-2xl border border-orange-500/40 bg-[#22090d]/95 p-3.5 shadow-2xl shadow-black/70 backdrop-blur-md";
+
+      const badgeColor = accent === "emerald"
+        ? "bg-amber-500/20 text-amber-300 border-amber-400/30"
+        : "bg-orange-500/20 text-orange-300 border-orange-400/30";
+
+      toast.innerHTML = `
+        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${badgeColor}">
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-bold text-white leading-snug">${escapeHtml(title)}</p>
+          <p class="mt-0.5 text-[11px] text-rose-200/80 leading-snug">${escapeHtml(subtitle)}</p>
+        </div>
+        <button type="button" aria-label="Dismiss" class="text-rose-300/60 hover:text-white transition text-sm leading-none">&times;</button>
+      `;
+
+      const closeToast = () => {
+        toast.classList.remove("toast-enter");
+        toast.classList.add("toast-exit");
+        setTimeout(() => toast.remove(), 300);
+      };
+
+      toast.querySelector("button").addEventListener("click", closeToast);
+      toastContainerEl.appendChild(toast);
+      setTimeout(closeToast, 5500);
+    }
+
+    function sendBrowserNotification(job) {
+      if (!pushEnabled || !("Notification" in window) || Notification.permission !== "granted") {
+        return;
+      }
+      try {
+        new Notification(`New 7+ LPA Role: ${job.title}`, {
+          body: `${job.company} • ${job.location} • ${job.salary_display} (${job.source})`
+        });
+      } catch (err) {
+        console.warn("Browser notification blocked:", err);
+      }
+    }
+
+    function updatePushButtonUI() {
+      if (!("Notification" in window)) {
+        pushBtnText.textContent = "Push Unavailable";
+        pushToggleBtn.disabled = true;
+        pushToggleBtn.classList.add("opacity-50", "cursor-not-allowed");
+        return;
+      }
+
+      if (pushEnabled && Notification.permission === "granted") {
+        pushBtnText.textContent = "Push Alerts On";
+        pushToggleBtn.classList.add("border-orange-500/70", "bg-orange-500/15");
+      } else {
+        pushBtnText.textContent = "Enable Push Alerts";
+        pushToggleBtn.classList.remove("border-orange-500/70", "bg-orange-500/15");
+      }
+    }
+
+    pushToggleBtn.addEventListener("click", async () => {
+      if (!("Notification" in window)) return;
+
+      if (pushEnabled && Notification.permission === "granted") {
+        pushEnabled = false;
+        localStorage.setItem(STORAGE_KEYS.pushEnabled, "false");
+        updatePushButtonUI();
+        showToast("Push Alerts Paused", "You will still receive in-page live toast alerts.");
+        return;
+      }
+
+      const permission = await Notification.requestPermission();
+      if (permission === "granted") {
+        pushEnabled = true;
+        localStorage.setItem(STORAGE_KEYS.pushEnabled, "true");
+        updatePushButtonUI();
+        showToast("Browser Push Alerts Enabled", "You'll be notified when new 7+ LPA jobs drop.");
+      } else {
+        pushEnabled = false;
+        localStorage.setItem(STORAGE_KEYS.pushEnabled, "false");
+        updatePushButtonUI();
+        showToast("Permission Denied", "Enable notifications in your browser settings for desktop alerts.");
+      }
+    });
+
+    // =========================================================================
+    // 6. HELPERS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function timeAgo(isoDate) {
+      const diffMs = Date.now() - new Date(isoDate).getTime();
+      const mins = Math.max(0, Math.floor(diffMs / 60000));
+      if (mins < 1) return "Just now";
+      if (mins < 60) return `${mins}m ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h ago`;
+      const days = Math.floor(hrs / 24);
+      return `${days}d ago`;
+    }
+
+    function getSourceBadgeClass(source) {
+      switch (source) {
+        case "Naukri":
+          return "border-sky-400/30 bg-sky-500/10 text-sky-300";
+        case "LinkedIn":
+          return "border-blue-400/30 bg-blue-500/10 text-blue-300";
+        case "Indeed":
+          return "border-violet-400/30 bg-violet-500/10 text-violet-300";
+        default:
+          return "border-rose-400/30 bg-rose-500/10 text-rose-200";
+      }
+    }
+
+    // =========================================================================
+    // 7. FILTERING & RENDERING
+    // =========================================================================
+    function getFilteredJobs() {
+      const kw = filterKeyword.value.trim().toLowerCase();
+      const loc = filterLocation.value;
+      const src = filterSource.value;
+      const exp = filterExp.value;
+      const sal = filterSalary.value;
+
+      return jobs.filter((job) => {
+        if (activeTab === "saved" && !savedIds.has(job.id)) return false;
+        if (activeTab === "applied" && !appliedIds.has(job.id)) return false;
+
+        if (kw) {
+          const hay = `${job.title} ${job.company} ${job.location} ${job.source}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        if (loc !== "all" && job.location !== loc) return false;
+        if (src !== "all" && job.source !== src) return false;
+        if (exp !== "all" && job.experience_level !== exp) return false;
+        if (sal !== "all" && job.salary_status !== sal) return false;
+
+        return true;
+      });
+    }
+
+    function updateCounts() {
+      document.getElementById("count-all").textContent = jobs.length;
+      document.getElementById("count-saved").textContent = jobs.filter(j => savedIds.has(j.id)).length;
+      document.getElementById("count-applied").textContent = jobs.filter(j => appliedIds.has(j.id)).length;
+    }
+
+    function renderJobs(highlightId = null) {
+      updateCounts();
+      const filtered = getFilteredJobs();
+      resultsSummaryEl.textContent = `Showing ${filtered.length} of ${jobs.length} jobs`;
+
+      if (filtered.length === 0) {
+        gridEl.innerHTML = "";
+        emptyStateEl.classList.remove("hidden");
+        return;
+      }
+
+      emptyStateEl.classList.add("hidden");
+      gridEl.innerHTML = filtered.map((job) => {
+        const isSaved = savedIds.has(job.id);
+        const isApplied = appliedIds.has(job.id);
+        const isVerified = job.salary_status === "verified";
+        const isNewClass = highlightId === job.id ? "job-new" : "";
+
+        const salaryBoxClass = isVerified
+          ? "border-amber-400/50 bg-gradient-to-r from-amber-500/20 via-emerald-500/15 to-amber-500/10 text-amber-200"
+          : "border-orange-500/35 bg-orange-500/5 text-orange-200";
+
+        const salaryLabel = isVerified ? "Verified 7+ LPA" : "Estimated 7+ LPA";
+        const salaryDot = isVerified ? "bg-emerald-400" : "bg-orange-400";
+
+        return `
+          <article class="${isNewClass} group flex flex-col justify-between rounded-2xl border border-crimson-border bg-crimson-card p-5 shadow-lg shadow-black/35 transition hover:-translate-y-0.5 hover:border-orange-500/50 hover:bg-crimson-cardHover">
+            <div>
+              <!-- Top Row: Company + Source + Time -->
+              <div class="mb-3 flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="truncate text-xs font-semibold uppercase tracking-wider text-orange-400">${escapeHtml(job.company)}</p>
+                  <h2 class="mt-0.5 text-lg font-bold leading-snug text-white group-hover:text-amber-100 transition">
+                    ${escapeHtml(job.title)}
+                  </h2>
+                </div>
+                <span class="shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${getSourceBadgeClass(job.source)}">
+                  ${escapeHtml(job.source)}
+                </span>
+              </div>
+
+              <!-- Location & Experience Badges -->
+              <div class="mb-4 flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 rounded-lg border border-crimson-borderBright bg-[#140507] px-2.5 py-1 text-xs font-semibold text-rose-100">
+                  <svg class="h-3.5 w-3.5 text-orange-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  ${escapeHtml(job.location)}
+                </span>
+
+                <span class="inline-flex items-center gap-1.5 rounded-lg border border-crimson-borderBright bg-[#140507] px-2.5 py-1 text-xs font-medium text-rose-200">
+                  <svg class="h-3.5 w-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                  ${escapeHtml(job.experience_level || "Not Specified")}
+                </span>
+
+                <span class="ml-auto text-[11px] font-medium text-rose-300/60">${timeAgo(job.posted_at)}</span>
+              </div>
+
+              <!-- Salary Highlight Box -->
+              <div class="mb-5 rounded-xl border p-3 ${salaryBoxClass}">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-base font-extrabold tracking-tight text-white">${escapeHtml(job.salary_display)}</span>
+                  <span class="inline-flex items-center gap-1.5 rounded-full bg-black/30 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                    <span class="h-1.5 w-1.5 rounded-full ${salaryDot}"></span>
+                    ${salaryLabel}
+                  </span>
+                </div>
+                <p class="mt-1 text-[11px] opacity-80">${escapeHtml(job.salary_note || "")}</p>
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-2 pt-2 border-t border-crimson-border">
+              <button type="button" data-action="save" data-id="${escapeHtml(job.id)}"
+                class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                  isSaved
+                    ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                    : "border-crimson-borderBright bg-[#140507] text-rose-100 hover:border-orange-500/50"
+                }">
+                <svg class="h-3.5 w-3.5" fill="${isSaved ? "currentColor" : "none"}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                </svg>
+                ${isSaved ? "Saved" : "Save"}
+              </button>
+
+              <button type="button" data-action="applied" data-id="${escapeHtml(job.id)}"
+                class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                  isApplied
+                    ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200"
+                    : "border-crimson-borderBright bg-[#140507] text-rose-100 hover:border-orange-500/50"
+                }">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                ${isApplied ? "Applied" : "Mark Applied"}
+              </button>
+
+              <a href="${escapeHtml(job.job_url)}" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-orange-950/50 transition hover:from-orange-500 hover:to-amber-500 active:scale-[0.98]">
+                Apply ↗
+              </a>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    // =========================================================================
+    // 8. EVENT LISTENERS
+    // =========================================================================
+    // Card Action Delegation (Save / Mark Applied)
+    gridEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+
+      if (action === "save") {
+        if (savedIds.has(id)) savedIds.delete(id);
+        else savedIds.add(id);
+      } else if (action === "applied") {
+        if (appliedIds.has(id)) appliedIds.delete(id);
+        else appliedIds.add(id);
+      }
+
+      saveTrackerState();
+      renderJobs();
+    });
+
+    // Status Tabs
+    document.querySelectorAll(".status-tab").forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        activeTab = tabBtn.dataset.tab;
+        document.querySelectorAll(".status-tab").forEach((b) => {
+          b.className = "status-tab flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-rose-200/80 transition hover:text-white";
+        });
+        tabBtn.className = "status-tab flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition bg-orange-600 text-white shadow";
+        renderJobs();
+      });
+    });
+
+    // Filters
+    [filterKeyword, filterLocation, filterSource, filterExp, filterSalary].forEach((el) => {
+      el.addEventListener("input", () => renderJobs());
+      el.addEventListener("change", () => renderJobs());
+    });
+
+    resetFiltersBtn.addEventListener("click", () => {
+      filterKeyword.value = "";
+      filterLocation.value = "all";
+      filterSource.value = "all";
+      filterExp.value = "all";
+      filterSalary.value = "all";
+      renderJobs();
+    });
+
+    // Simulate Live Job Injection
+    simulateJobBtn.addEventListener("click", () => {
+      const template = SIMULATED_POOL[simCounter % SIMULATED_POOL.length];
+      simCounter++;
+      const liveJob = {
+        ...template,
+        id: `live-${Date.now()}`,
+        posted_at: new Date().toISOString()
+      };
+      jobs.unshift(liveJob);
+      renderJobs(liveJob.id);
+
+      showToast(
+        `New 7+ LPA Job: ${liveJob.title}`,
+        `${liveJob.company} • ${liveJob.location} • ${liveJob.salary_display}`,
+        liveJob.salary_status === "verified" ? "emerald" : "orange"
+      );
+      sendBrowserNotification(liveJob);
+    });
+
+    // =========================================================================
+    // 9. SUPABASE INITIALIZATION & REALTIME SUBSCRIPTION
+    // =========================================================================
+    async function initApp() {
+      updatePushButtonUI();
+
+      if (isDemoMode) {
+        jobs = [...SEED_JOBS];
+        connectionTextEl.textContent = "Realtime Ready — Demo Preview Mode";
+        renderJobs();
+        return;
+      }
+
+      try {
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        connectionTextEl.textContent = "Connecting to Supabase Realtime...";
+        const { data, error } = await supabaseClient
+          .from("jobs")
+          .select("*")
+          .order("posted_at", { ascending: false })
+          .limit(100);
+
+        if (error) throw error;
+
+        jobs = data && data.length > 0 ? data : [...SEED_JOBS];
+        renderJobs();
+
+        // Subscribe to live INSERT events
+        supabaseClient
+          .channel("public:jobs")
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "jobs" },
+            (payload) => {
+              const newJob = payload.new;
+              if (!jobs.some(j => j.id === newJob.id)) {
+                jobs.unshift(newJob);
+                renderJobs(newJob.id);
+                showToast(
+                  `New 7+ LPA Job: ${newJob.title}`,
+                  `${newJob.company} • ${newJob.location} • ${newJob.salary_display}`,
+                  newJob.salary_status === "verified" ? "emerald" : "orange"
+                );
+                sendBrowserNotification(newJob);
+              }
+            }
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              connectionBadgeEl.className = "inline-flex w-fit items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300";
+              connectionBadgeEl.querySelector(".pulse-dot").className = "pulse-dot h-2 w-2 rounded-full bg-emerald-400";
+              connectionTextEl.textContent = "Live — Supabase Realtime Connected";
+            }
+          });
+      } catch (err) {
+        console.error("Supabase connection failed, falling back to demo data:", err);
+        jobs = [...SEED_JOBS];
+        connectionTextEl.textContent = "Realtime Fallback — Demo Preview Mode";
+        renderJobs();
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
